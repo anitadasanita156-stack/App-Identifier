@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
         return pm.getInstalledApplications(0).mapNotNull { info ->
             try {
                 val packageInfo = pm.getPackageInfo(info.packageName, 0)
+
                 AppData(
                     name = pm.getApplicationLabel(info).toString(),
                     packageName = info.packageName,
@@ -101,7 +102,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 IdentifierApp {
-                    withContext(Dispatchers.IO) { getApps() }
+                    withContext(Dispatchers.IO) {
+                        getApps()
+                    }
                 }
             }
         }
@@ -116,30 +119,40 @@ fun IdentifierApp(loadApps: suspend () -> List<AppData>) {
 
     var apps by remember { mutableStateOf(emptyList<AppData>()) }
     var scanning by remember { mutableStateOf(false) }
-    var scanned by remember { mutableStateOf(false) }
 
+    // HOME -> SCANNING -> RESULTS -> APP LIST
     var page by remember { mutableStateOf("HOME") }
+
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<AppData?>(null) }
 
     val progress = remember { Animatable(0f) }
-    val tone = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 65) }
+    val tone = remember {
+        ToneGenerator(AudioManager.STREAM_MUSIC, 65)
+    }
 
     DisposableEffect(Unit) {
         onDispose { tone.release() }
     }
+
+    // SCAN PROCESS
 
     LaunchedEffect(scanning) {
         if (scanning) {
             progress.snapTo(0f)
 
             coroutineScope {
-                val task = async { loadApps() }
+                val appTask = async {
+                    loadApps()
+                }
 
-                val beep = launch {
+                val beepTask = launch {
                     repeat(5) {
                         delay(950)
-                        tone.startTone(ToneGenerator.TONE_PROP_BEEP, 130)
+                        tone.startTone(
+                            ToneGenerator.TONE_PROP_BEEP,
+                            130
+                        )
                     }
                 }
 
@@ -148,22 +161,26 @@ fun IdentifierApp(loadApps: suspend () -> List<AppData>) {
                     tween(5000, easing = LinearEasing)
                 )
 
-                apps = task.await()
-                beep.cancel()
+                apps = appTask.await()
+                beepTask.cancel()
             }
 
-            scanned = true
             scanning = false
+
+            // IMPORTANT: OPEN NEW RESULTS PAGE
+            page = "RESULTS"
         }
     }
 
-    val visibleApps = apps.filter {
-        val matches = it.name.contains(query, true) ||
-                it.packageName.contains(query, true)
+    val visibleApps = apps.filter { app ->
+
+        val matches =
+            app.name.contains(query, true) ||
+            app.packageName.contains(query, true)
 
         matches && when (page) {
-            "INSTALLED" -> !it.system
-            "MOBILE" -> it.system
+            "DOWNLOADED" -> !app.system
+            "MOBILE" -> app.system
             else -> true
         }
     }
@@ -173,6 +190,7 @@ fun IdentifierApp(loadApps: suspend () -> List<AppData>) {
             .fillMaxSize()
             .background(theme.background)
     ) {
+
         FuturisticBackground(theme)
 
         Column(
@@ -190,6 +208,7 @@ fun IdentifierApp(loadApps: suspend () -> List<AppData>) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+
                 Column {
                     Text(
                         "SYSTEM CONTROL",
@@ -203,12 +222,12 @@ fun IdentifierApp(loadApps: suspend () -> List<AppData>) {
                         "APP IDENTIFIER",
                         color = Color.White,
                         fontSize = 24.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 1.sp
+                        fontWeight = FontWeight.Black
                     )
                 }
 
                 Box {
+
                     Box(
                         Modifier
                             .size(48.dp)
@@ -248,9 +267,9 @@ fun IdentifierApp(loadApps: suspend () -> List<AppData>) {
                 }
             }
 
-            if (page == "HOME") {
+            // HOME / SCANNER PAGE
 
-                // MAIN SCANNER
+            if (page == "HOME" || page == "SCANNING") {
 
                 Box(
                     Modifier
@@ -258,6 +277,7 @@ fun IdentifierApp(loadApps: suspend () -> List<AppData>) {
                         .fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
+
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -271,33 +291,28 @@ fun IdentifierApp(loadApps: suspend () -> List<AppData>) {
                         Spacer(Modifier.height(20.dp))
 
                         Text(
-                            when {
-                                scanning -> "SCANNING SYSTEM..."
-                                scanned -> "SCAN COMPLETED"
-                                else -> "SYSTEM READY"
-                            },
+                            if (scanning) "SCANNING SYSTEM..."
+                            else "SYSTEM READY",
                             color = theme.glow,
                             fontSize = 21.sp,
                             fontWeight = FontWeight.Black,
                             letterSpacing = 2.sp
                         )
 
-                        Spacer(Modifier.height(8.dp))
-
                         Text(
-                            if (scanned) "${apps.size} APPLICATIONS FOUND"
-                            else "READY TO ANALYZE DEVICE",
+                            "READY TO ANALYZE DEVICE",
                             color = Color.White.copy(alpha = 0.65f),
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
 
                         if (scanning) {
-                            Spacer(Modifier.height(14.dp))
+                            Spacer(Modifier.height(12.dp))
+
                             Text(
                                 "${(progress.value * 100).toInt()}%",
                                 color = Color.White,
-                                fontSize = 19.sp,
+                                fontSize = 22.sp,
                                 fontWeight = FontWeight.Black
                             )
                         }
@@ -309,69 +324,145 @@ fun IdentifierApp(loadApps: suspend () -> List<AppData>) {
                     theme,
                     !scanning
                 ) {
-                    scanned = false
-                    scanning = true
+                    if (!scanning) {
+                        page = "SCANNING"
+                        scanning = true
+                    }
                 }
+            }
 
-                if (scanned) {
-                    Spacer(Modifier.height(14.dp))
+            // NEW RESULTS PAGE
+            // SCANNER RING IS NOT COMPOSED ON THIS PAGE
 
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+            else if (page == "RESULTS") {
+
+                Spacer(Modifier.height(12.dp))
+
+                GlassPanel(theme) {
+
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        DashboardButton(
-                            "APPS",
-                            apps.size,
-                            theme,
-                            Modifier.weight(1f)
-                        ) { page = "APPS" }
 
-                        DashboardButton(
-                            "INSTALLED",
-                            apps.count { !it.system },
-                            theme,
-                            Modifier.weight(1f)
-                        ) { page = "INSTALLED" }
+                        Text(
+                            "SCAN COMPLETED",
+                            color = theme.glow,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 2.sp
+                        )
 
-                        DashboardButton(
-                            "MOBILE",
-                            apps.count { it.system },
-                            theme,
-                            Modifier.weight(1f)
-                        ) { page = "MOBILE" }
+                        Spacer(Modifier.height(8.dp))
+
+                        Text(
+                            "${apps.size}",
+                            color = Color.White,
+                            fontSize = 48.sp,
+                            fontWeight = FontWeight.Black
+                        )
+
+                        Text(
+                            "APPLICATIONS DETECTED",
+                            color = Color.White.copy(alpha = 0.65f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
 
-            } else {
+                Spacer(Modifier.height(24.dp))
 
-                // APP LIST
+                Text(
+                    "APPLICATION MANAGER",
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.5.sp
+                )
+
+                Spacer(Modifier.height(16.dp))
+
+                // THREE MAIN BUTTONS
+
+                ResultButton(
+                    "APPS",
+                    "ALL APPLICATIONS",
+                    apps.size,
+                    theme
+                ) {
+                    query = ""
+                    page = "APPS"
+                }
+
+                Spacer(Modifier.height(13.dp))
+
+                ResultButton(
+                    "DOWNLOADED APPS",
+                    "USER INSTALLED APPLICATIONS",
+                    apps.count { !it.system },
+                    theme
+                ) {
+                    query = ""
+                    page = "DOWNLOADED"
+                }
+
+                Spacer(Modifier.height(13.dp))
+
+                ResultButton(
+                    "MOBILE APPS",
+                    "PRE-INSTALLED SYSTEM APPLICATIONS",
+                    apps.count { it.system },
+                    theme
+                ) {
+                    query = ""
+                    page = "MOBILE"
+                }
+
+                Spacer(Modifier.weight(1f))
+
+                FuturisticButton(
+                    "SCAN AGAIN",
+                    theme
+                ) {
+                    page = "HOME"
+                }
+            }
+
+            // APP LIST PAGE
+
+            else {
 
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 16.dp),
+                        .padding(vertical = 14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+
                     Text(
                         when (page) {
-                            "INSTALLED" -> "INSTALLED APPS"
+                            "DOWNLOADED" -> "DOWNLOADED APPS"
                             "MOBILE" -> "MOBILE APPS"
-                            else -> "ALL APPLICATIONS"
+                            else -> "ALL APPS"
                         },
                         color = Color.White,
-                        fontSize = 19.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Black
                     )
 
                     Text(
                         "${visibleApps.size}",
                         color = theme.glow,
-                        fontSize = 22.sp,
+                        fontSize = 21.sp,
                         fontWeight = FontWeight.Black
                     )
                 }
+
+                // SEARCH
 
                 GlassPanel(theme) {
                     Row(
@@ -380,6 +471,7 @@ fun IdentifierApp(loadApps: suspend () -> List<AppData>) {
                             .padding(15.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+
                         Text(
                             "⌕",
                             color = theme.glow,
@@ -417,23 +509,32 @@ fun IdentifierApp(loadApps: suspend () -> List<AppData>) {
 
                 Spacer(Modifier.height(12.dp))
 
+                // APP ICON + NAME LIST
+
                 LazyColumn(
-                    Modifier.weight(1f),
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+
                     items(
                         visibleApps,
                         key = { it.packageName }
                     ) { app ->
+
                         AppItem(app, theme) {
                             selected = app
                         }
                     }
                 }
 
-                FuturisticButton("BACK TO DASHBOARD", theme) {
-                    page = "HOME"
+                FuturisticButton(
+                    "BACK TO RESULTS",
+                    theme
+                ) {
                     query = ""
+                    page = "RESULTS"
                 }
             }
 
@@ -453,24 +554,41 @@ fun IdentifierApp(loadApps: suspend () -> List<AppData>) {
         }
     }
 
+    // APP DETAILS
+
     selected?.let { app ->
+
         AlertDialog(
             onDismissRequest = { selected = null },
+
             title = {
-                Text(app.name.uppercase(), fontWeight = FontWeight.Black)
+                Text(
+                    app.name.uppercase(),
+                    fontWeight = FontWeight.Black
+                )
             },
+
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+
                     Image(
                         app.icon.asImageBitmap(),
                         null,
                         Modifier.size(65.dp)
                     )
+
                     Text("PACKAGE: ${app.packageName}")
                     Text("VERSION: ${app.version}")
-                    Text(if (app.system) "SYSTEM APP" else "USER INSTALLED APP")
+
+                    Text(
+                        if (app.system) "SYSTEM APP"
+                        else "DOWNLOADED APP"
+                    )
                 }
             },
+
             confirmButton = {
                 TextButton(onClick = { selected = null }) {
                     Text("CLOSE", fontWeight = FontWeight.Black)
@@ -480,7 +598,85 @@ fun IdentifierApp(loadApps: suspend () -> List<AppData>) {
     }
 }
 
-// FUTURISTIC HOLOGRAM SCANNER
+// THREE RESULTS BUTTONS
+
+@Composable
+fun ResultButton(
+    title: String,
+    subtitle: String,
+    count: Int,
+    theme: ThemeData,
+    onClick: () -> Unit
+) {
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(88.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        theme.primary.copy(alpha = 0.38f),
+                        Color.White.copy(alpha = 0.09f),
+                        theme.secondary.copy(alpha = 0.16f)
+                    )
+                )
+            )
+            .border(
+                1.dp,
+                theme.glow.copy(alpha = 0.65f),
+                RoundedCornerShape(20.dp)
+            )
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+
+        Box(
+            Modifier
+                .size(46.dp)
+                .clip(CircleShape)
+                .background(theme.primary.copy(alpha = 0.35f))
+                .border(1.dp, theme.glow, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                "✦",
+                color = Color.White,
+                fontSize = 23.sp
+            )
+        }
+
+        Spacer(Modifier.width(13.dp))
+
+        Column(Modifier.weight(1f)) {
+
+            Text(
+                title,
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Black
+            )
+
+            Text(
+                subtitle,
+                color = theme.glow,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        Text(
+            "$count  ›",
+            color = Color.White,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Black
+        )
+    }
+}
+
+// HOLOGRAM SCANNER
 
 @Composable
 fun HologramScanner(
@@ -488,6 +684,7 @@ fun HologramScanner(
     scanning: Boolean,
     theme: ThemeData
 ) {
+
     val infinite = rememberInfiniteTransition(label = "scanner")
 
     val rotation by infinite.animateFloat(
@@ -503,7 +700,7 @@ fun HologramScanner(
         0.96f,
         1.04f,
         infiniteRepeatable(
-            tween(1800, easing = FastOutSlowInEasing),
+            tween(1800),
             RepeatMode.Reverse
         ),
         label = "pulse"
@@ -529,8 +726,6 @@ fun HologramScanner(
         contentAlignment = Alignment.Center
     ) {
 
-        // PARTICLES AND HOLOGRAM
-
         ParticleField(theme, rotation)
 
         Canvas(Modifier.fillMaxSize()) {
@@ -538,13 +733,10 @@ fun HologramScanner(
             val center = Offset(size.width / 2, size.height / 2)
             val radius = size.minDimension * 0.34f
 
-            // OUTER GLOW
-
             drawCircle(
                 Brush.radialGradient(
                     listOf(
                         theme.primary.copy(alpha = 0.22f),
-                        theme.glow.copy(alpha = 0.08f),
                         Color.Transparent
                     ),
                     center,
@@ -554,15 +746,13 @@ fun HologramScanner(
                 center
             )
 
-            // HOLOGRAM CIRCLES
-
             for (i in 0..2) {
                 drawCircle(
                     color = theme.glow.copy(alpha = 0.18f),
-                    radius = radius * (1.20f + i * 0.13f),
+                    radius = radius * (1.2f + i * 0.13f),
                     center = center,
                     style = Stroke(
-                        width = 1.dp.toPx(),
+                        1.dp.toPx(),
                         pathEffect = PathEffect.dashPathEffect(
                             floatArrayOf(8.dp.toPx(), 9.dp.toPx()),
                             rotation + i * 30f
@@ -571,16 +761,12 @@ fun HologramScanner(
                 )
             }
 
-            // OUTER DARK GLASS RIM
-
             drawCircle(
                 color = Color.Black.copy(alpha = 0.32f),
                 radius = radius + 13.dp.toPx(),
                 center = center,
                 style = Stroke(2.dp.toPx())
             )
-
-            // TRACK
 
             drawArc(
                 color = Color.White.copy(alpha = 0.10f),
@@ -589,15 +775,11 @@ fun HologramScanner(
                 useCenter = false,
                 topLeft = Offset(center.x - radius, center.y - radius),
                 size = Size(radius * 2, radius * 2),
-                style = Stroke(
-                    width = 18.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
+                style = Stroke(18.dp.toPx(), cap = StrokeCap.Round)
             )
 
-            // PROGRESS GLOW
-
             if (progress > 0f) {
+
                 drawArc(
                     color = theme.primary.copy(alpha = 0.38f),
                     startAngle = 125f,
@@ -605,36 +787,19 @@ fun HologramScanner(
                     useCenter = false,
                     topLeft = Offset(center.x - radius, center.y - radius),
                     size = Size(radius * 2, radius * 2),
-                    style = Stroke(
-                        width = 31.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
+                    style = Stroke(31.dp.toPx(), cap = StrokeCap.Round)
                 )
 
-                // BLUE PROGRESS
-
                 drawArc(
-                    brush = Brush.sweepGradient(
-                        listOf(
-                            theme.secondary,
-                            theme.primary,
-                            theme.glow
-                        ),
-                        center
-                    ),
+                    color = theme.glow,
                     startAngle = 125f,
                     sweepAngle = progress * 350f,
                     useCenter = false,
                     topLeft = Offset(center.x - radius, center.y - radius),
                     size = Size(radius * 2, radius * 2),
-                    style = Stroke(
-                        width = 18.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
+                    style = Stroke(18.dp.toPx(), cap = StrokeCap.Round)
                 )
             }
-
-            // SCAN LIGHT
 
             val y = center.y + scanLine * radius * 0.75f
 
@@ -651,8 +816,6 @@ fun HologramScanner(
                 strokeWidth = 2.dp.toPx()
             )
 
-            // INNER GLASS RIM
-
             drawCircle(
                 color = theme.glow.copy(alpha = 0.17f),
                 radius = radius * 0.72f,
@@ -661,69 +824,68 @@ fun HologramScanner(
             )
         }
 
-        // EMPTY CENTER
-
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
+
             Text(
                 if (scanning) "ANALYZING" else "SYSTEM",
                 color = Color.White.copy(alpha = 0.70f),
                 fontSize = 11.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 3.sp
+                fontWeight = FontWeight.Black
             )
 
             Text(
                 if (scanning) "SCAN" else "READY",
                 color = Color.White,
                 fontSize = 27.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 2.sp
+                fontWeight = FontWeight.Black
             )
 
             Text(
                 "AI CORE",
                 color = theme.glow,
                 fontSize = 10.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 4.sp
+                fontWeight = FontWeight.Black
             )
         }
     }
 }
 
-// ADVANCED PARTICLE FIELD
+// PARTICLES
 
 @Composable
 fun ParticleField(theme: ThemeData, rotation: Float) {
+
     Canvas(Modifier.fillMaxSize()) {
+
         val w = size.width
         val h = size.height
 
         for (i in 0 until 75) {
+
             val angle = Math.toRadians(
-                (i * 137.5 + rotation * (if (i % 2 == 0) 1 else -1)).toDouble()
+                (i * 137.5 + rotation *
+                    (if (i % 2 == 0) 1 else -1)).toDouble()
             )
 
-            val distance = (0.12f + ((i * 37) % 100) / 135f) *
+            val distance =
+                (0.12f + ((i * 37) % 100) / 135f) *
                     size.minDimension * 0.46f
 
             val x = w / 2 + cos(angle).toFloat() * distance
             val y = h / 2 + sin(angle).toFloat() * distance
 
-            val radius = (1.2f + (i % 4) * 0.65f).dp.toPx()
-
             drawCircle(
                 color = theme.glow.copy(
                     alpha = 0.28f + (i % 5) * 0.12f
                 ),
-                radius = radius,
+                radius = (1.2f + (i % 4) * 0.65f).dp.toPx(),
                 center = Offset(x, y)
             )
         }
     }
 }
 
-// FUTURISTIC BACKGROUND
+// FUTURISTIC OCEAN BACKGROUND
 
 @Composable
 fun FuturisticBackground(theme: ThemeData) {
@@ -752,16 +914,18 @@ fun FuturisticBackground(theme: ThemeData) {
                 )
             )
     ) {
+
         Canvas(Modifier.fillMaxSize()) {
 
             val w = size.width
             val h = size.height
 
-            // SIDE LIGHTING
-
             drawCircle(
                 Brush.radialGradient(
-                    listOf(theme.primary.copy(alpha = 0.24f), Color.Transparent),
+                    listOf(
+                        theme.primary.copy(alpha = 0.24f),
+                        Color.Transparent
+                    ),
                     Offset(0f, h * 0.35f),
                     w * 0.65f
                 ),
@@ -771,7 +935,10 @@ fun FuturisticBackground(theme: ThemeData) {
 
             drawCircle(
                 Brush.radialGradient(
-                    listOf(theme.glow.copy(alpha = 0.18f), Color.Transparent),
+                    listOf(
+                        theme.glow.copy(alpha = 0.18f),
+                        Color.Transparent
+                    ),
                     Offset(w, h * 0.48f),
                     w * 0.65f
                 ),
@@ -779,44 +946,48 @@ fun FuturisticBackground(theme: ThemeData) {
                 Offset(w, h * 0.48f)
             )
 
-            // STAR PARTICLES
-
             for (i in 0..65) {
-                val x = (i * 83f % w)
-                val y = (i * 137f % h)
+
+                val x = i * 83f % w
+                val y = i * 137f % h
 
                 drawCircle(
-                    theme.glow.copy(alpha = 0.25f + (i % 4) * 0.12f),
+                    theme.glow.copy(
+                        alpha = 0.25f + (i % 4) * 0.12f
+                    ),
                     (1 + i % 3).dp.toPx(),
                     Offset(x, y)
                 )
             }
 
-            // ANIMATED OCEAN WAVES
-
             for (layer in 0..4) {
+
                 val base = h * (0.83f + layer * 0.035f)
                 val amplitude = h * (0.014f + layer * 0.004f)
 
                 val path = Path().apply {
+
                     moveTo(0f, base)
 
                     for (i in 0..140) {
+
                         val x = w * i / 140f
 
                         val wave1 = sin(
                             i / 140f * 2 * PI +
-                                    phase + layer * 1.1f
+                                phase + layer * 1.1f
                         )
 
                         val wave2 = sin(
                             i / 140f * 4 * PI -
-                                    phase * 0.65f
+                                phase * 0.65f
                         ) * 0.3
 
                         lineTo(
                             x,
-                            base + ((wave1 + wave2) * amplitude).toFloat()
+                            base + (
+                                (wave1 + wave2) * amplitude
+                            ).toFloat()
                         )
                     }
 
@@ -838,9 +1009,8 @@ fun FuturisticBackground(theme: ThemeData) {
                 )
             }
 
-            // HOLOGRAPHIC GRID
-
             for (i in 0..10) {
+
                 val y = h * 0.12f + i * h * 0.055f
 
                 drawLine(
@@ -861,6 +1031,7 @@ fun GlassPanel(
     theme: ThemeData,
     content: @Composable ColumnScope.() -> Unit
 ) {
+
     Column(
         Modifier
             .fillMaxWidth()
@@ -884,13 +1055,12 @@ fun GlassPanel(
                     )
                 ),
                 RoundedCornerShape(20.dp)
-            )
-    ) {
-        content()
-    }
+            ),
+        content = content
+    )
 }
 
-// APP CARD
+// APP ICON + NAME CARD
 
 @Composable
 fun AppItem(
@@ -898,7 +1068,9 @@ fun AppItem(
     theme: ThemeData,
     onClick: () -> Unit
 ) {
+
     GlassPanel(theme) {
+
         Row(
             Modifier
                 .fillMaxWidth()
@@ -906,9 +1078,10 @@ fun AppItem(
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+
             Image(
                 bitmap = app.icon.asImageBitmap(),
-                contentDescription = null,
+                contentDescription = app.name,
                 modifier = Modifier
                     .size(48.dp)
                     .clip(RoundedCornerShape(12.dp))
@@ -917,6 +1090,7 @@ fun AppItem(
             Spacer(Modifier.width(13.dp))
 
             Column(Modifier.weight(1f)) {
+
                 Text(
                     app.name.uppercase(),
                     color = Color.White,
@@ -927,7 +1101,8 @@ fun AppItem(
                 )
 
                 Text(
-                    if (app.system) "SYSTEM APPLICATION" else "USER INSTALLED",
+                    if (app.system) "SYSTEM APPLICATION"
+                    else "DOWNLOADED APPLICATION",
                     color = theme.glow,
                     fontWeight = FontWeight.Bold,
                     fontSize = 10.sp
@@ -944,43 +1119,7 @@ fun AppItem(
     }
 }
 
-// DASHBOARD BUTTON
-
-@Composable
-fun DashboardButton(
-    title: String,
-    count: Int,
-    theme: ThemeData,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    GlassPanel(theme) {
-        Column(
-            modifier
-                .fillMaxWidth()
-                .height(82.dp)
-                .clickable { onClick() },
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(
-                "$count",
-                color = theme.glow,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Black
-            )
-
-            Text(
-                title,
-                color = Color.White,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Black
-            )
-        }
-    }
-}
-
-// PREMIUM BUTTON
+// MAIN BUTTON
 
 @Composable
 fun FuturisticButton(
@@ -989,6 +1128,7 @@ fun FuturisticButton(
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
+
     Button(
         onClick = onClick,
         enabled = enabled,
@@ -1011,6 +1151,7 @@ fun FuturisticButton(
             pressedElevation = 2.dp
         )
     ) {
+
         Text(
             label,
             fontWeight = FontWeight.Black,
