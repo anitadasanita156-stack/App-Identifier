@@ -2,6 +2,7 @@ package com.rupam.appidentifier
 
 import android.content.pm.ApplicationInfo
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.media.ToneGenerator
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -15,25 +16,17 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.*
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -51,7 +44,8 @@ class MainActivity : ComponentActivity() {
 
         return pm.getInstalledApplications(0).map { app ->
             val version = try {
-                pm.getPackageInfo(app.packageName, 0).versionName ?: "Unknown"
+                pm.getPackageInfo(app.packageName, 0).versionName
+                    ?: "Unknown"
             } catch (e: Exception) {
                 "Unknown"
             }
@@ -80,7 +74,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val DarkBlue = Color(0xFF16466D)
+private val DeepBlue = Color(0xFF07517F)
+private val OceanBlue = Color(0xFF168DCA)
 
 @Composable
 fun AppIdentifierScreen(
@@ -94,12 +89,26 @@ fun AppIdentifierScreen(
     var selected by remember { mutableStateOf<AppInfo?>(null) }
 
     val progress = remember { Animatable(0f) }
+
+    val context = androidx.compose.ui.platform.LocalContext.current
+
     val tone = remember {
         ToneGenerator(AudioManager.STREAM_MUSIC, 65)
     }
 
     DisposableEffect(Unit) {
-        onDispose { tone.release() }
+        val player = MediaPlayer.create(context, R.raw.ocean_waves)
+
+        player?.apply {
+            isLooping = true
+            setVolume(0.28f, 0.28f)
+            start()
+        }
+
+        onDispose {
+            player?.release()
+            tone.release()
+        }
     }
 
     LaunchedEffect(scanning) {
@@ -109,16 +118,6 @@ fun AppIdentifierScreen(
             coroutineScope {
                 val scanTask = async {
                     onScan()
-                }
-
-                val ringTask = launch {
-                    progress.animateTo(
-                        1f,
-                        animationSpec = tween(
-                            durationMillis = 5000,
-                            easing = LinearEasing
-                        )
-                    )
                 }
 
                 val soundTask = launch {
@@ -131,7 +130,14 @@ fun AppIdentifierScreen(
                     }
                 }
 
-                ringTask.join()
+                progress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(
+                        durationMillis = 5000,
+                        easing = LinearEasing
+                    )
+                )
+
                 apps = scanTask.await()
                 soundTask.cancel()
             }
@@ -141,7 +147,7 @@ fun AppIdentifierScreen(
         }
     }
 
-    val filtered = remember(apps, search) {
+    val filteredApps = remember(apps, search) {
         apps.filter {
             it.name.contains(search, true) ||
                 it.packageName.contains(search, true)
@@ -159,82 +165,78 @@ fun AppIdentifierScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
 
-            Spacer(Modifier.height(30.dp))
+            Spacer(Modifier.height(28.dp))
 
             Text(
                 "APP IDENTIFIER",
-                fontSize = 29.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = DarkBlue
+                fontSize = 31.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.5.sp,
+                color = DeepBlue
             )
 
             Text(
                 "SMART APPLICATION SCANNER",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 2.sp,
-                color = DarkBlue.copy(alpha = 0.75f)
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 1.5.sp,
+                color = DeepBlue
             )
-
-            Spacer(Modifier.height(25.dp))
 
             if (!showList) {
 
-                GlassPanel(Modifier.fillMaxWidth()) {
+                // No card or box behind the scanner.
+                // Ring is centered in the available screen area.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+
                     Column(
-                        modifier = Modifier.padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-
-                        Text(
-                            when {
-                                scanning -> "SCANNING DEVICE"
-                                completed -> "SCAN COMPLETED"
-                                else -> "READY TO SCAN"
-                            },
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = DarkBlue
-                        )
-
-                        Spacer(Modifier.height(12.dp))
 
                         ScannerRing(
                             progress = progress.value,
                             active = scanning
                         )
 
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(24.dp))
 
                         Text(
                             when {
                                 scanning -> "SCANNING..."
-                                completed -> "SCAN SUCCESSFUL"
-                                else -> "YOUR DEVICE IS READY"
+                                completed -> "SCAN COMPLETED"
+                                else -> "READY TO SCAN"
                             },
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = DarkBlue
+                            fontSize = 23.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 1.2.sp,
+                            color = DeepBlue
                         )
 
-                        Spacer(Modifier.height(7.dp))
+                        Spacer(Modifier.height(8.dp))
 
                         Text(
-                            if (scanning)
-                                "PLEASE WAIT WHILE WE SCAN YOUR APPS"
-                            else
-                                "TAP BELOW TO IDENTIFY INSTALLED APPS",
-                            fontSize = 11.sp,
+                            when {
+                                scanning ->
+                                    "ANALYZING INSTALLED APPLICATIONS"
+                                completed ->
+                                    "YOUR DEVICE SCAN IS COMPLETE"
+                                else ->
+                                    "TAP BELOW TO START SCANNING"
+                            },
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            color = DarkBlue.copy(alpha = 0.75f)
+                            color = DeepBlue
                         )
                     }
                 }
 
-                Spacer(Modifier.height(20.dp))
-
                 GlassButton(
-                    text = if (scanning) "SCANNING..." else "SCAN",
+                    text = if (scanning) "SCANNING..." else "START SCAN",
                     enabled = !scanning
                 ) {
                     completed = false
@@ -242,26 +244,25 @@ fun AppIdentifierScreen(
                 }
 
                 if (completed) {
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(15.dp))
 
                     GlassPanel(Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(16.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-
                             Text(
                                 "TOTAL INSTALLED APPS",
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = DarkBlue
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.Black,
+                                color = DeepBlue
                             )
 
                             Text(
                                 "${apps.size}",
-                                fontSize = 50.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF087FC2)
+                                fontSize = 48.sp,
+                                fontWeight = FontWeight.Black,
+                                color = OceanBlue
                             )
 
                             GlassButton("VIEW ALL APPS") {
@@ -273,6 +274,8 @@ fun AppIdentifierScreen(
 
             } else {
 
+                Spacer(Modifier.height(18.dp))
+
                 GlassPanel(
                     Modifier
                         .fillMaxWidth()
@@ -281,26 +284,22 @@ fun AppIdentifierScreen(
                     Column(
                         Modifier
                             .fillMaxSize()
-                            .padding(12.dp)
+                            .padding(14.dp)
                     ) {
 
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                "INSTALLED APPS",
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = DarkBlue
-                            )
+                        Text(
+                            "INSTALLED APPLICATIONS",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Black,
+                            color = DeepBlue
+                        )
 
-                            Text(
-                                "${apps.size} APPS",
-                                fontWeight = FontWeight.ExtraBold,
-                                color = DarkBlue
-                            )
-                        }
+                        Text(
+                            "${apps.size} APPLICATIONS FOUND",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = OceanBlue
+                        )
 
                         Spacer(Modifier.height(12.dp))
 
@@ -311,7 +310,7 @@ fun AppIdentifierScreen(
                             singleLine = true,
                             label = {
                                 Text(
-                                    "SEARCH APPS",
+                                    "SEARCH APPLICATIONS",
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -321,10 +320,10 @@ fun AppIdentifierScreen(
 
                         LazyColumn(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
                             items(
-                                filtered,
+                                filteredApps,
                                 key = { it.packageName }
                             ) { app ->
 
@@ -336,48 +335,45 @@ fun AppIdentifierScreen(
                                         }
                                 ) {
                                     Column(
-                                        Modifier.padding(
-                                            horizontal = 13.dp,
-                                            vertical = 11.dp
-                                        )
+                                        Modifier.padding(14.dp)
                                     ) {
 
                                         Text(
                                             app.name,
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = DarkBlue
+                                            fontSize = 17.sp,
+                                            fontWeight = FontWeight.Black,
+                                            color = DeepBlue
                                         )
 
                                         Text(
                                             if (app.isSystem)
-                                                "SYSTEM APP"
+                                                "SYSTEM APPLICATION"
                                             else
-                                                "USER APP",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF168BC7)
+                                                "USER APPLICATION",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = OceanBlue
                                         )
                                     }
                                 }
                             }
                         }
 
-                        GlassButton("BACK") {
+                        GlassButton("BACK TO SCANNER") {
                             showList = false
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
 
             Text(
                 "DEVELOPED BY RUPAM DAS",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Black,
                 letterSpacing = 1.5.sp,
-                color = DarkBlue
+                color = DeepBlue
             )
 
             Spacer(Modifier.height(12.dp))
@@ -390,16 +386,23 @@ fun AppIdentifierScreen(
             title = {
                 Text(
                     app.name,
-                    fontWeight = FontWeight.ExtraBold
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Black
                 )
             },
             text = {
                 Column {
-                    Text("PACKAGE: ${app.packageName}")
-                    Text("VERSION: ${app.version}")
                     Text(
-                        if (app.isSystem) "SYSTEM APP"
-                        else "USER APP"
+                        "PACKAGE: ${app.packageName}",
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "VERSION: ${app.version}",
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        if (app.isSystem) "SYSTEM APP" else "USER APP",
+                        fontWeight = FontWeight.Bold
                     )
                 }
             },
@@ -407,7 +410,7 @@ fun AppIdentifierScreen(
                 TextButton(onClick = { selected = null }) {
                     Text(
                         "CLOSE",
-                        fontWeight = FontWeight.ExtraBold
+                        fontWeight = FontWeight.Black
                     )
                 }
             }
@@ -420,46 +423,85 @@ fun ScannerRing(
     progress: Float,
     active: Boolean
 ) {
-    val pulse = rememberInfiniteTransition(label = "ringPulse")
+    val transition = rememberInfiniteTransition(label = "glass")
 
-    val glow by pulse.animateFloat(
-        initialValue = 0.72f,
+    val shine by transition.animateFloat(
+        initialValue = 0.65f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            tween(1600, easing = FastOutSlowInEasing),
+            tween(1200, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "glow"
+        label = "shine"
     )
 
-    Canvas(Modifier.size(275.dp)) {
+    val breathe by transition.animateFloat(
+        initialValue = 0.985f,
+        targetValue = 1.015f,
+        animationSpec = infiniteRepeatable(
+            tween(2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "breathe"
+    )
 
-        val radius = size.minDimension / 2 - 23.dp.toPx()
-        val center = Offset(size.width / 2, size.height / 2)
-        val stroke = 27.dp.toPx()
+    Canvas(
+        Modifier.size(310.dp)
+    ) {
 
-        val topLeft = Offset(
+        val center = androidx.compose.ui.geometry.Offset(
+            size.width / 2,
+            size.height / 2
+        )
+
+        val radius = size.minDimension / 2 - 30.dp.toPx()
+        val stroke = 30.dp.toPx()
+
+        val ringTopLeft = androidx.compose.ui.geometry.Offset(
             center.x - radius,
             center.y - radius
         )
 
-        val ringSize = Size(radius * 2, radius * 2)
+        val ringSize = androidx.compose.ui.geometry.Size(
+            radius * 2,
+            radius * 2
+        )
 
-        // Glass shadow behind the ring
+        // Outer soft glass glow
         drawCircle(
-            color = Color(0xFF55BDEB).copy(alpha = 0.12f),
-            radius = radius + 15.dp.toPx(),
+            brush = Brush.radialGradient(
+                listOf(
+                    Color(0xFF8CE7FF).copy(alpha = 0.22f),
+                    Color.Transparent
+                ),
+                center = center,
+                radius = radius + 35.dp.toPx()
+            ),
+            radius = radius + 35.dp.toPx(),
             center = center
         )
 
-        // Empty transparent center: no water fill.
-        // Glass ring track with a small bottom gap.
+        // Outer glass rim
         drawArc(
-            color = Color.White.copy(alpha = 0.95f),
+            color = Color.White.copy(alpha = 0.85f),
             startAngle = 95f,
             sweepAngle = 350f,
             useCenter = false,
-            topLeft = topLeft,
+            topLeft = ringTopLeft,
+            size = ringSize,
+            style = Stroke(
+                width = stroke + 12.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+        )
+
+        // Ring base
+        drawArc(
+            color = Color(0xFF80CDEB).copy(alpha = 0.30f),
+            startAngle = 95f,
+            sweepAngle = 350f,
+            useCenter = false,
+            topLeft = ringTopLeft,
             size = ringSize,
             style = Stroke(
                 width = stroke,
@@ -467,35 +509,22 @@ fun ScannerRing(
             )
         )
 
-        // Subtle glass highlight around the track
-        drawArc(
-            color = Color(0xFF55BDEB).copy(alpha = 0.22f),
-            startAngle = 95f,
-            sweepAngle = 350f,
-            useCenter = false,
-            topLeft = topLeft,
-            size = ringSize,
-            style = Stroke(
-                width = stroke + 9.dp.toPx(),
-                cap = StrokeCap.Round
-            )
-        )
-
-        // Main moving scan progress
-        if (active || progress > 0f) {
+        // Main scan progress
+        if (progress > 0f) {
             drawArc(
                 brush = Brush.sweepGradient(
                     listOf(
-                        Color(0xFFB9F5FF),
-                        Color(0xFF25A9E8),
-                        Color(0xFF0078C5),
-                        Color(0xFF83E5FF)
-                    )
+                        Color(0xFFBDF8FF),
+                        Color(0xFF41C6FF),
+                        Color(0xFF0079BD),
+                        Color(0xFF9BEFFF)
+                    ),
+                    center = center
                 ),
                 startAngle = 95f,
                 sweepAngle = 350f * progress,
                 useCenter = false,
-                topLeft = topLeft,
+                topLeft = ringTopLeft,
                 size = ringSize,
                 style = Stroke(
                     width = stroke,
@@ -504,20 +533,18 @@ fun ScannerRing(
             )
         }
 
-        // Glossy light moving on the ring
-        val shineAngle = 95f + (350f * progress)
-
+        // Moving glossy highlight
         drawArc(
             color = Color.White.copy(
-                alpha = if (active) glow else 0.35f
+                alpha = if (active) shine else 0.75f
             ),
-            startAngle = shineAngle,
-            sweepAngle = 12f,
+            startAngle = 95f + (350f * progress),
+            sweepAngle = 10f,
             useCenter = false,
-            topLeft = topLeft,
+            topLeft = ringTopLeft,
             size = ringSize,
             style = Stroke(
-                width = 4.dp.toPx(),
+                width = 5.dp.toPx(),
                 cap = StrokeCap.Round
             )
         )
@@ -533,7 +560,7 @@ fun OceanBackground() {
         initialValue = 0f,
         targetValue = (2f * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            tween(8500, easing = LinearEasing)
+            tween(7500, easing = LinearEasing)
         ),
         label = "wave"
     )
@@ -544,66 +571,71 @@ fun OceanBackground() {
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        Color(0xFFEAF9FF),
-                        Color(0xFFD7F2FF),
-                        Color(0xFFB5E8FF)
+                        Color(0xFFF2FCFF),
+                        Color(0xFFDDF6FF),
+                        Color(0xFFB8EAFF)
                     )
                 )
-            )
     ) {
 
         Canvas(Modifier.fillMaxSize()) {
 
-            val width = size.width
-            val height = size.height
+            val w = size.width
+            val h = size.height
 
-            // Left-side blue glow
+            // Left glass glow
             drawCircle(
                 brush = Brush.radialGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.9f),
+                        Color.White.copy(alpha = 0.95f),
                         Color.Transparent
                     )
                 ),
-                radius = width * 0.58f,
-                center = Offset(0f, height * 0.35f)
+                radius = w * 0.65f,
+                center = androidx.compose.ui.geometry.Offset(
+                    0f,
+                    h * 0.38f
+                )
             )
 
-            // Right-side blue glow
+            // Right glass glow
             drawCircle(
                 brush = Brush.radialGradient(
                     listOf(
-                        Color(0xFF65CFFF).copy(alpha = 0.38f),
+                        Color(0xFF63CFFF).copy(alpha = 0.35f),
                         Color.Transparent
                     )
                 ),
-                radius = width * 0.65f,
-                center = Offset(width, height * 0.52f)
+                radius = w * 0.60f,
+                center = androidx.compose.ui.geometry.Offset(
+                    w,
+                    h * 0.45f
+                )
             )
 
-            // Three moving ocean layers
+            // Three animated ocean wave layers
             for (layer in 0..2) {
 
-                val base = height * (0.83f + layer * 0.055f)
-                val amplitude = height * (0.018f + layer * 0.006f)
+                val base = h * (0.85f + layer * 0.05f)
+                val amplitude = h * (0.018f + layer * 0.006f)
 
                 val path = Path().apply {
                     moveTo(0f, base)
 
-                    for (i in 0..100) {
-                        val x = width * i / 100f
+                    for (i in 0..120) {
+                        val x = w * i / 120f
 
                         val y = base +
                             sin(
-                                i / 100f * 2f * PI +
-                                    phase + layer * 1.4f
+                                i / 120f * 2f * PI +
+                                    phase + layer * 1.5f
                             ) * amplitude
 
                         lineTo(x, y.toFloat())
                     }
 
-                    lineTo(width, height)
-                    lineTo(0f, height)
+                    lineTo(w, h)
+                    lineTo(0f, h)
                     close()
                 }
 
@@ -611,8 +643,8 @@ fun OceanBackground() {
                     path,
                     Brush.verticalGradient(
                         listOf(
-                            Color(0xFF83E2FF).copy(alpha = 0.38f),
-                            Color(0xFF168ED0).copy(alpha = 0.72f)
+                            Color(0xFF8CE6FF).copy(alpha = 0.40f),
+                            Color(0xFF168DCA).copy(alpha = 0.78f)
                         )
                     )
                 )
@@ -628,21 +660,21 @@ fun GlassPanel(
 ) {
     Card(
         modifier = modifier.border(
-            1.4.dp,
+            1.5.dp,
             Brush.linearGradient(
                 listOf(
                     Color.White,
-                    Color(0xFF8ADFFF).copy(alpha = 0.7f),
-                    Color.White.copy(alpha = 0.65f)
+                    Color(0xFF85DBFF),
+                    Color.White
                 )
             ),
             RoundedCornerShape(25.dp)
         ),
         shape = RoundedCornerShape(25.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color(0x99FFFFFF)
+            containerColor = Color(0xAFFFFFFF)
         ),
-        elevation = CardDefaults.cardElevation(7.dp)
+        elevation = CardDefaults.cardElevation(9.dp)
     ) {
         Column(content = content)
     }
@@ -659,27 +691,27 @@ fun GlassButton(
         enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
-            .height(59.dp)
+            .height(64.dp)
             .border(
-                1.5.dp,
+                2.dp,
                 Color.White,
-                RoundedCornerShape(22.dp)
+                RoundedCornerShape(23.dp)
             ),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(23.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = Color(0xFF82D0F5),
-            contentColor = DarkBlue,
-            disabledContainerColor = Color(0xFFB7DDED)
+            containerColor = Color(0xFF8AD8FA),
+            contentColor = DeepBlue,
+            disabledContainerColor = Color(0xFFBBDDEB)
         ),
         elevation = ButtonDefaults.buttonElevation(
-            defaultElevation = 8.dp,
+            defaultElevation = 10.dp,
             pressedElevation = 2.dp
         )
     ) {
         Text(
             text,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.ExtraBold,
+            fontSize = 19.sp,
+            fontWeight = FontWeight.Black,
             letterSpacing = 1.2.sp
         )
     }
