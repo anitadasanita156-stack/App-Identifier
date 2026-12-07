@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,7 +25,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,8 +51,7 @@ class MainActivity : ComponentActivity() {
 
         return pm.getInstalledApplications(0).map { app ->
             val version = try {
-                pm.getPackageInfo(app.packageName, 0).versionName
-                    ?: "Unknown"
+                pm.getPackageInfo(app.packageName, 0).versionName ?: "Unknown"
             } catch (e: Exception) {
                 "Unknown"
             }
@@ -82,7 +81,6 @@ class MainActivity : ComponentActivity() {
 }
 
 private val DarkBlue = Color(0xFF16466D)
-private val SkyBlue = Color(0xFF83D1FA)
 
 @Composable
 fun AppIdentifierScreen(
@@ -109,7 +107,7 @@ fun AppIdentifierScreen(
             progress.snapTo(0f)
 
             coroutineScope {
-                val scanTask = async(Dispatchers.IO) {
+                val scanTask = async {
                     onScan()
                 }
 
@@ -161,72 +159,79 @@ fun AppIdentifierScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
 
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(30.dp))
 
             Text(
                 "APP IDENTIFIER",
-                fontSize = 28.sp,
+                fontSize = 29.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = DarkBlue
             )
 
             Text(
                 "SMART APPLICATION SCANNER",
-                fontSize = 11.sp,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
                 letterSpacing = 2.sp,
                 color = DarkBlue.copy(alpha = 0.75f)
             )
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(25.dp))
 
             if (!showList) {
 
                 GlassPanel(Modifier.fillMaxWidth()) {
                     Column(
-                        modifier = Modifier.padding(18.dp),
+                        modifier = Modifier.padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
 
                         Text(
-                            if (scanning) "SCANNING DEVICE"
-                            else if (completed) "SCAN COMPLETED"
-                            else "READY TO SCAN",
-                            fontWeight = FontWeight.Bold,
+                            when {
+                                scanning -> "SCANNING DEVICE"
+                                completed -> "SCAN COMPLETED"
+                                else -> "READY TO SCAN"
+                            },
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold,
                             color = DarkBlue
                         )
 
-                        Spacer(Modifier.height(20.dp))
+                        Spacer(Modifier.height(12.dp))
 
                         ScannerRing(
                             progress = progress.value,
                             active = scanning
                         )
 
-                        Spacer(Modifier.height(20.dp))
+                        Spacer(Modifier.height(12.dp))
 
                         Text(
-                            if (scanning) "SCANNING..."
-                            else if (completed) "SCAN SUCCESSFUL"
-                            else "YOUR DEVICE IS READY",
-                            fontSize = 17.sp,
+                            when {
+                                scanning -> "SCANNING..."
+                                completed -> "SCAN SUCCESSFUL"
+                                else -> "YOUR DEVICE IS READY"
+                            },
+                            fontSize = 19.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = DarkBlue
                         )
 
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(7.dp))
 
                         Text(
                             if (scanning)
-                                "Please wait while we scan your apps"
+                                "PLEASE WAIT WHILE WE SCAN YOUR APPS"
                             else
-                                "Tap below to identify installed apps",
-                            fontSize = 12.sp,
+                                "TAP BELOW TO IDENTIFY INSTALLED APPS",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
                             color = DarkBlue.copy(alpha = 0.75f)
                         )
                     }
                 }
 
-                Spacer(Modifier.height(22.dp))
+                Spacer(Modifier.height(20.dp))
 
                 GlassButton(
                     text = if (scanning) "SCANNING..." else "SCAN",
@@ -237,22 +242,24 @@ fun AppIdentifierScreen(
                 }
 
                 if (completed) {
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(16.dp))
 
                     GlassPanel(Modifier.fillMaxWidth()) {
                         Column(
-                            modifier = Modifier.padding(18.dp),
+                            modifier = Modifier.padding(16.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
+
                             Text(
                                 "TOTAL INSTALLED APPS",
-                                fontWeight = FontWeight.Bold,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.ExtraBold,
                                 color = DarkBlue
                             )
 
                             Text(
                                 "${apps.size}",
-                                fontSize = 46.sp,
+                                fontSize = 50.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFF087FC2)
                             )
@@ -283,32 +290,38 @@ fun AppIdentifierScreen(
                         ) {
                             Text(
                                 "INSTALLED APPS",
+                                fontSize = 17.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = DarkBlue
                             )
 
                             Text(
                                 "${apps.size} APPS",
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.ExtraBold,
                                 color = DarkBlue
                             )
                         }
 
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(12.dp))
 
                         OutlinedTextField(
                             value = search,
                             onValueChange = { search = it },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            label = { Text("Search apps") }
+                            label = {
+                                Text(
+                                    "SEARCH APPS",
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         )
 
                         Spacer(Modifier.height(10.dp))
 
                         LazyColumn(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(
                                 filtered,
@@ -318,18 +331,21 @@ fun AppIdentifierScreen(
                                 GlassPanel(
                                     Modifier
                                         .fillMaxWidth()
-                                        .clickable { selected = app }
+                                        .clickable {
+                                            selected = app
+                                        }
                                 ) {
                                     Column(
                                         Modifier.padding(
-                                            horizontal = 12.dp,
-                                            vertical = 9.dp
+                                            horizontal = 13.dp,
+                                            vertical = 11.dp
                                         )
                                     ) {
+
                                         Text(
                                             app.name,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.ExtraBold,
                                             color = DarkBlue
                                         )
 
@@ -338,7 +354,7 @@ fun AppIdentifierScreen(
                                                 "SYSTEM APP"
                                             else
                                                 "USER APP",
-                                            fontSize = 9.sp,
+                                            fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = Color(0xFF168BC7)
                                         )
@@ -358,8 +374,8 @@ fun AppIdentifierScreen(
 
             Text(
                 "DEVELOPED BY RUPAM DAS",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
                 letterSpacing = 1.5.sp,
                 color = DarkBlue
             )
@@ -372,21 +388,27 @@ fun AppIdentifierScreen(
         AlertDialog(
             onDismissRequest = { selected = null },
             title = {
-                Text(app.name, fontWeight = FontWeight.Bold)
+                Text(
+                    app.name,
+                    fontWeight = FontWeight.ExtraBold
+                )
             },
             text = {
                 Column {
-                    Text("Package: ${app.packageName}")
-                    Text("Version: ${app.version}")
+                    Text("PACKAGE: ${app.packageName}")
+                    Text("VERSION: ${app.version}")
                     Text(
-                        if (app.isSystem) "System App"
-                        else "User App"
+                        if (app.isSystem) "SYSTEM APP"
+                        else "USER APP"
                     )
                 }
             },
             confirmButton = {
                 TextButton(onClick = { selected = null }) {
-                    Text("CLOSE")
+                    Text(
+                        "CLOSE",
+                        fontWeight = FontWeight.ExtraBold
+                    )
                 }
             }
         )
@@ -398,92 +420,106 @@ fun ScannerRing(
     progress: Float,
     active: Boolean
 ) {
-    Canvas(Modifier.size(245.dp)) {
+    val pulse = rememberInfiniteTransition(label = "ringPulse")
 
-        val radius = size.minDimension / 2 - 18.dp.toPx()
+    val glow by pulse.animateFloat(
+        initialValue = 0.72f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            tween(1600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "glow"
+    )
+
+    Canvas(Modifier.size(275.dp)) {
+
+        val radius = size.minDimension / 2 - 23.dp.toPx()
         val center = Offset(size.width / 2, size.height / 2)
-        val stroke = 22.dp.toPx()
+        val stroke = 27.dp.toPx()
 
-        val bounds = androidx.compose.ui.geometry.Rect(
+        val topLeft = Offset(
             center.x - radius,
-            center.y - radius,
-            center.x + radius,
-            center.y + radius
+            center.y - radius
         )
 
-        val circle = Path().apply {
-            addOval(bounds)
-        }
+        val ringSize = Size(radius * 2, radius * 2)
 
+        // Glass shadow behind the ring
         drawCircle(
-            color = Color.White.copy(alpha = 0.55f),
-            radius = radius,
+            color = Color(0xFF55BDEB).copy(alpha = 0.12f),
+            radius = radius + 15.dp.toPx(),
             center = center
         )
 
-        clipPath(circle) {
-            val level = if (active) {
-                0.83f - progress * 0.55f
-            } else {
-                0.80f
-            }
+        // Empty transparent center: no water fill.
+        // Glass ring track with a small bottom gap.
+        drawArc(
+            color = Color.White.copy(alpha = 0.95f),
+            startAngle = 95f,
+            sweepAngle = 350f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = ringSize,
+            style = Stroke(
+                width = stroke,
+                cap = StrokeCap.Round
+            )
+        )
 
-            val wave = Path().apply {
-                val base = size.height * level
-                moveTo(0f, base)
+        // Subtle glass highlight around the track
+        drawArc(
+            color = Color(0xFF55BDEB).copy(alpha = 0.22f),
+            startAngle = 95f,
+            sweepAngle = 350f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = ringSize,
+            style = Stroke(
+                width = stroke + 9.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+        )
 
-                for (i in 0..80) {
-                    val x = size.width * i / 80f
-                    val y = base +
-                        sin(i / 80f * 2f * PI + progress * 6f) *
-                        9.dp.toPx()
-
-                    lineTo(x, y.toFloat())
-                }
-
-                lineTo(size.width, size.height)
-                lineTo(0f, size.height)
-                close()
-            }
-
-            drawPath(
-                wave,
-                Brush.verticalGradient(
+        // Main moving scan progress
+        if (active || progress > 0f) {
+            drawArc(
+                brush = Brush.sweepGradient(
                     listOf(
-                        Color(0xFFB7F1FF),
-                        Color(0xFF56C8F5),
-                        Color(0xFF168DD1)
+                        Color(0xFFB9F5FF),
+                        Color(0xFF25A9E8),
+                        Color(0xFF0078C5),
+                        Color(0xFF83E5FF)
                     )
+                ),
+                startAngle = 95f,
+                sweepAngle = 350f * progress,
+                useCenter = false,
+                topLeft = topLeft,
+                size = ringSize,
+                style = Stroke(
+                    width = stroke,
+                    cap = StrokeCap.Round
                 )
             )
         }
 
-        // Open circular track with a small gap at the bottom.
-        drawArc(
-            color = Color.White.copy(alpha = 0.85f),
-            startAngle = 120f,
-            sweepAngle = 300f,
-            useCenter = false,
-            topLeft = Offset(center.x - radius, center.y - radius),
-            size = Size(radius * 2, radius * 2),
-            style = Stroke(stroke, cap = StrokeCap.Round)
-        )
+        // Glossy light moving on the ring
+        val shineAngle = 95f + (350f * progress)
 
-        // Progress travels from the left side around to the right side.
         drawArc(
-            brush = Brush.sweepGradient(
-                listOf(
-                    Color(0xFFB9F5FF),
-                    Color(0xFF39AEEB),
-                    Color(0xFF83E5FF)
-                )
+            color = Color.White.copy(
+                alpha = if (active) glow else 0.35f
             ),
-            startAngle = 120f,
-            sweepAngle = 300f * progress,
+            startAngle = shineAngle,
+            sweepAngle = 12f,
             useCenter = false,
-            topLeft = Offset(center.x - radius, center.y - radius),
-            size = Size(radius * 2, radius * 2),
-            style = Stroke(stroke, cap = StrokeCap.Round)
+            topLeft = topLeft,
+            size = ringSize,
+            style = Stroke(
+                width = 4.dp.toPx(),
+                cap = StrokeCap.Round
+            )
         )
     }
 }
@@ -497,7 +533,7 @@ fun OceanBackground() {
         initialValue = 0f,
         targetValue = (2f * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            tween(9000, easing = LinearEasing)
+            tween(8500, easing = LinearEasing)
         ),
         label = "wave"
     )
@@ -521,32 +557,34 @@ fun OceanBackground() {
             val width = size.width
             val height = size.height
 
-            // Soft side glows.
+            // Left-side blue glow
             drawCircle(
-                Brush.radialGradient(
+                brush = Brush.radialGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.85f),
+                        Color.White.copy(alpha = 0.9f),
                         Color.Transparent
                     )
                 ),
-                radius = width * 0.55f,
+                radius = width * 0.58f,
                 center = Offset(0f, height * 0.35f)
             )
 
+            // Right-side blue glow
             drawCircle(
-                Brush.radialGradient(
+                brush = Brush.radialGradient(
                     listOf(
-                        Color(0xFF65CFFF).copy(alpha = 0.35f),
+                        Color(0xFF65CFFF).copy(alpha = 0.38f),
                         Color.Transparent
                     )
                 ),
                 radius = width * 0.65f,
-                center = Offset(width, height * 0.55f)
+                center = Offset(width, height * 0.52f)
             )
 
-            // Three smooth ocean wave layers at the bottom.
+            // Three moving ocean layers
             for (layer in 0..2) {
-                val base = height * (0.82f + layer * 0.055f)
+
+                val base = height * (0.83f + layer * 0.055f)
                 val amplitude = height * (0.018f + layer * 0.006f)
 
                 val path = Path().apply {
@@ -554,6 +592,7 @@ fun OceanBackground() {
 
                     for (i in 0..100) {
                         val x = width * i / 100f
+
                         val y = base +
                             sin(
                                 i / 100f * 2f * PI +
@@ -572,8 +611,8 @@ fun OceanBackground() {
                     path,
                     Brush.verticalGradient(
                         listOf(
-                            Color(0xFF83E2FF).copy(alpha = 0.35f),
-                            Color(0xFF168ED0).copy(alpha = 0.70f)
+                            Color(0xFF83E2FF).copy(alpha = 0.38f),
+                            Color(0xFF168ED0).copy(alpha = 0.72f)
                         )
                     )
                 )
@@ -589,11 +628,12 @@ fun GlassPanel(
 ) {
     Card(
         modifier = modifier.border(
-            1.dp,
+            1.4.dp,
             Brush.linearGradient(
                 listOf(
                     Color.White,
-                    Color(0xFF8ADFFF).copy(alpha = 0.6f)
+                    Color(0xFF8ADFFF).copy(alpha = 0.7f),
+                    Color.White.copy(alpha = 0.65f)
                 )
             ),
             RoundedCornerShape(25.dp)
@@ -602,7 +642,7 @@ fun GlassPanel(
         colors = CardDefaults.cardColors(
             containerColor = Color(0x99FFFFFF)
         ),
-        elevation = CardDefaults.cardElevation(6.dp)
+        elevation = CardDefaults.cardElevation(7.dp)
     ) {
         Column(content = content)
     }
@@ -619,9 +659,9 @@ fun GlassButton(
         enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
-            .height(58.dp)
+            .height(59.dp)
             .border(
-                1.dp,
+                1.5.dp,
                 Color.White,
                 RoundedCornerShape(22.dp)
             ),
@@ -632,14 +672,15 @@ fun GlassButton(
             disabledContainerColor = Color(0xFFB7DDED)
         ),
         elevation = ButtonDefaults.buttonElevation(
-            defaultElevation = 7.dp
+            defaultElevation = 8.dp,
+            pressedElevation = 2.dp
         )
     ) {
         Text(
             text,
-            fontSize = 16.sp,
+            fontSize = 17.sp,
             fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 1.sp
+            letterSpacing = 1.2.sp
         )
     }
 }
