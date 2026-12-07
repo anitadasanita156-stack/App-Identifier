@@ -10,9 +10,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
 data class AppInfo(
     val name: String,
@@ -22,7 +24,6 @@ data class AppInfo(
 )
 
 class MainActivity : ComponentActivity() {
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -41,10 +42,10 @@ class MainActivity : ComponentActivity() {
             }
 
             AppInfo(
-                name = name,
-                packageName = app.packageName,
-                version = version,
-                isSystem = (app.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                name,
+                app.packageName,
+                version,
+                (app.flags and ApplicationInfo.FLAG_SYSTEM) != 0
             )
         }.sortedBy { it.name.lowercase() }
 
@@ -59,75 +60,127 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppIdentifierScreen(apps: List<AppInfo>) {
 
-    var search by remember { mutableStateOf("") }
-
-    val filteredApps = apps.filter {
-        it.name.contains(search, ignoreCase = true) ||
-        it.packageName.contains(search, ignoreCase = true)
-    }
+    var scanning by remember { mutableStateOf(false) }
+    var scanned by remember { mutableStateOf(false) }
+    var showApps by remember { mutableStateOf(false) }
 
     Surface(modifier = Modifier.fillMaxSize()) {
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp)
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
 
+            Spacer(modifier = Modifier.height(35.dp))
+
             Text(
-                text = "App-Identifier",
+                "APP IDENTIFIER",
                 fontSize = 28.sp
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            Text("Android Installed Apps Scanner")
+            Text("Android App Scanner")
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(55.dp))
 
-            Text("Total Apps: ${apps.size}")
+            if (scanning) {
 
-            Spacer(modifier = Modifier.height(12.dp))
+                CircularProgressIndicator()
 
-            OutlinedTextField(
-                value = search,
-                onValueChange = { search = it },
-                label = { Text("Search Apps") },
-                modifier = Modifier.fillMaxWidth()
-            )
+                Spacer(modifier = Modifier.height(20.dp))
 
-            Spacer(modifier = Modifier.height(12.dp))
+                Text("Scanning Installed Apps...")
 
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            } else if (scanned && !showApps) {
 
-                items(filteredApps) { app ->
+                Text(
+                    "SCAN COMPLETED!",
+                    fontSize = 23.sp
+                )
 
-                    Card(
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                Spacer(modifier = Modifier.height(20.dp))
 
-                        Column(
-                            modifier = Modifier.padding(14.dp)
-                        ) {
+                Text(
+                    "Total Apps Found",
+                    fontSize = 18.sp
+                )
 
-                            Text(
-                                text = app.name,
-                                fontSize = 18.sp
-                            )
+                Text(
+                    "${apps.size}",
+                    fontSize = 48.sp
+                )
 
-                            Text("Package: ${app.packageName}")
+                Spacer(modifier = Modifier.height(25.dp))
 
-                            Text("Version: ${app.version}")
+                Button(onClick = { showApps = true }) {
+                    Text("VIEW ALL APPS")
+                }
 
-                            Text(
-                                if (app.isSystem)
-                                    "System App"
-                                else
-                                    "User App"
-                            )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Button(onClick = {
+                    scanned = false
+                }) {
+                    Text("SCAN AGAIN")
+                }
+
+            } else if (showApps) {
+
+                Text("INSTALLED APPS: ${apps.size}", fontSize = 22.sp)
+
+                Spacer(modifier = Modifier.height(15.dp))
+
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(apps) { app ->
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(app.name, fontSize = 18.sp)
+                                Text("Package: ${app.packageName}")
+                                Text("Version: ${app.version}")
+                                Text(
+                                    if (app.isSystem) "System App"
+                                    else "User App"
+                                )
+                            }
                         }
+                    }
+                }
+
+                Button(onClick = { showApps = false }) {
+                    Text("BACK")
+                }
+
+            } else {
+
+                Text(
+                    "Ready to Scan",
+                    fontSize = 22.sp
+                )
+
+                Spacer(modifier = Modifier.height(25.dp))
+
+                Button(
+                    onClick = {
+                        scanning = true
+                    }
+                ) {
+                    Text(
+                        "SCAN APPS",
+                        fontSize = 20.sp
+                    )
+                }
+
+                LaunchedEffect(scanning) {
+                    if (scanning) {
+                        delay(2500)
+                        scanning = false
+                        scanned = true
                     }
                 }
             }
